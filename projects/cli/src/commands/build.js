@@ -42,9 +42,11 @@ let run = async () => {
   }
 
   return {
-    message: [
+    message: ({ notes = [] } = {}) => [
       '',
       Utils.intro.success(`build was successful.`),
+      ...notes.map(note => `    ${Terminal.green('✓')} ${note}`),
+      ...(notes.length > 0 ? [''] : [])
     ].join('\n'),
     files: [],
     effects: [

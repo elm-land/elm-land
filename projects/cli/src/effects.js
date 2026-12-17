@@ -5,6 +5,14 @@ import ElmVitePlugin from 'vite-plugin-elm-watch'
 import * as ElmErrorJson from 'vite-plugin-elm-watch/src/elm-error-json.js'
 import * as TypeScriptPlugin from './vite-plugins/typescript/index.js'
 import { parseViteBuildError, describeKnownBuildError } from './vite-build-errors.js'
+import {
+  validateAdvancedConfig,
+  describeConfigProblems,
+  loadPeers,
+  runAdvancedBuild,
+  AdvancedBuildError,
+  describeAdvancedBuildError
+} from './advanced-build/index.js'
 import { Codegen } from './codegen.js'
 import { Files } from './files.js'
 import { Utils, Terminal } from './commands/_utils.js'
@@ -486,6 +494,9 @@ const generate = async (config) => {
 }
 
 const build = async (config) => {
+  // Optional post-build steps from "app.build.advanced"; checked before building
+  let advanced = await prepareAdvancedBuild(config)
+
   // Generates remaining Elm files in .elm-land/src
   await generate(config)
 
@@ -516,7 +527,54 @@ const build = async (config) => {
     return handleViteBuildErrors(err)
   }
 
-  return { problem: null }
+  if (!advanced) {
+    return { problem: null }
+  }
+
+  try {
+    let notes = await runAdvancedBuild({
+      plan: advanced.plan,
+      peers: advanced.peers,
+      distDir: join(process.cwd(), 'dist'),
+      projectDir: process.cwd()
+    })
+    return { problem: null, notes }
+  } catch (err) {
+    return rejectAdvancedBuildError(err)
+  }
+}
+
+// Returns null when elm-land.json has no "app.build.advanced" block
+const prepareAdvancedBuild = async (config) => {
+  let result = validateAdvancedConfig(config)
+  if (!result.ok) {
+    return Promise.reject([
+      '',
+      Utils.intro.error(`found a problem in ${Terminal.cyan('elm-land.json')}`),
+      describeConfigProblems(result.problems, Terminal),
+      ''
+    ].join('\n'))
+  }
+  if (!result.plan) return null
+
+  try {
+    let peers = await loadPeers(result.plan, process.cwd())
+    return { plan: result.plan, peers }
+  } catch (err) {
+    return rejectAdvancedBuildError(err)
+  }
+}
+
+const rejectAdvancedBuildError = (err) => {
+  let known = err instanceof AdvancedBuildError
+  return Promise.reject([
+    '',
+    Utils.intro.error(known && err.detail.kind === 'missing-peer'
+      ? `needs the ${Terminal.cyan(err.detail.name)} package`
+      : 'failed to build this project.'),
+    describeAdvancedBuildError(known ? err : { message: (err && err.message) || String(err) }, Terminal),
+    ''
+  ].join('\n'))
 }
 
 const handleViteBuildErrors = (err) => {
@@ -681,7 +739,8 @@ let run = async (effects) => {
   }
 
   // 3. If there weren't any problems, great!
-  return { problem: null, port }
+  let notes = results.flatMap(result => (result && result.notes) || [])
+  return { problem: null, port, notes }
 }
 
 export const Effects = { run }

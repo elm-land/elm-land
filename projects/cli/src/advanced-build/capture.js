@@ -1,0 +1,90 @@
+// Opens routes in headless Chrome (puppeteer) and captures the <body> markup.
+//
+//   Promote   hostResolverArgs, shouldContinueRequest   (pure)
+//   Collect   captureRoutes                              (IO)
+
+import { AdvancedBuildError } from './errors.js'
+
+const localHostnames = ['localhost', '127.0.0.1']
+
+/**
+ * Chrome flags that send a non-local hostname to the local server.
+ *
+ * @param {string} hostname
+ * @returns {string[]}
+ */
+export const hostResolverArgs = (hostname) =>
+  localHostnames.includes(hostname) ? [] : [`--host-resolver-rules=MAP ${hostname} 127.0.0.1`]
+
+const blockedResourceTypes = ['image', 'media', 'font']
+
+/**
+ * During capture only same-origin requests for code, styles and data go through.
+ *
+ * @param {{ url: string, resourceType: string }} request
+ * @param {string} origin  e.g. "http://localhost:4321"
+ * @returns {boolean}
+ */
+export const shouldContinueRequest = ({ url, resourceType }, origin) => {
+  if (blockedResourceTypes.includes(resourceType)) return false
+  try {
+    return new URL(url).origin === origin
+  } catch (_) {
+    return false
+  }
+}
+
+const timeoutMs = 60_000
+
+const captureOne = async ({ browser, origin, route, prerender }) => {
+  let page = await browser.newPage()
+  let errors = []
+  page.on('pageerror', (error) => errors.push(error && error.message ? error.message : String(error)))
+  await page.setRequestInterception(true)
+  page.on('request', (request) =>
+    shouldContinueRequest({ url: request.url(), resourceType: request.resourceType() }, origin)
+      ? request.continue()
+      : request.abort())
+
+  try {
+    await page.goto(origin + route, { waitUntil: 'networkidle0', timeout: timeoutMs })
+    if (prerender.waitFor) {
+      await page.waitForSelector(prerender.waitFor, { timeout: timeoutMs })
+    }
+    if (errors.length > 0) {
+      throw new Error(`the page threw an error: ${errors.join('; ')}`)
+    }
+    return await page.evaluate((selectors) => {
+      let body = document.body.cloneNode(true)
+      selectors.forEach(selector => body.querySelectorAll(selector).forEach(node => node.remove()))
+      return body.innerHTML
+    }, prerender.remove)
+  } catch (error) {
+    throw new AdvancedBuildError(error && error.message ? error.message : String(error), { kind: 'prerender', route })
+  } finally {
+    await page.close().catch(() => { })
+  }
+}
+
+/**
+ * @param {{ puppeteer: any, prerender: import('./config.js').PrerenderPlan, port: number }} options
+ * @returns {Promise<Record<string, string>>}  route -> body innerHTML
+ */
+export const captureRoutes = async ({ puppeteer, prerender, port }) => {
+  let origin = `http://${prerender.hostname}:${port}`
+  // --no-sandbox: Chrome's sandbox is often unavailable in containers and CI,
+  // and only the app's own same-origin code is loaded here.
+  let browser = await puppeteer.launch({
+    headless: true,
+    args: ['--no-sandbox', ...hostResolverArgs(prerender.hostname)]
+  })
+  let bodies = {}
+  try {
+    for (let route of prerender.routes) {
+      bodies[route] = await captureOne({ browser, origin, route, prerender })
+    }
+  } finally {
+    await browser.close()
+  }
+  return bodies
+}

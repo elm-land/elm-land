@@ -50,5 +50,17 @@
     "vite": "8.3.6",
     "vite-plugin-elm-watch": "2.0.0"
   },
+  "peerDependencies": {
+    "beasties": ">=0.3.0",
+    "puppeteer": ">=22.0.0"
+  },
+  "peerDependenciesMeta": {
+    "beasties": {
+      "optional": true
+    },
+    "puppeteer": {
+      "optional": true
+    }
+  },
   "packageManager": "pnpm@12.18.0"
 }
