@@ -1,0 +1,34 @@
+{
+  "root": "index.html",
+  "one-segment": "about/index.html",
+  "trailing-slash": "about/index.html",
+  "nested": "blog/intro/index.html",
+  "no-leading-slash": {
+    "threw": "should start with \"/\", got \"about\""
+  },
+  "dot-dot": {
+    "threw": "should have no empty, \".\" or \"..\" segments, got \"/../etc\""
+  },
+  "empty-segment": {
+    "threw": "should have no empty, \".\" or \"..\" segments, got \"/a//b\""
+  },
+  "query": {
+    "threw": "should have no query, fragment or backslash, got \"/search?q=1\""
+  },
+  "dotted": "docs/v1.2/index.html",
+  "index-html": {
+    "threw": "should be a page path, not an .html file (use \"/\" instead of \"/index.html\"), got \"/index.html\""
+  },
+  "html-file": {
+    "threw": "should be a page path, not an .html file (use \"/\" instead of \"/index.html\"), got \"/blog/post.HTML\""
+  },
+  "windows-illegal": {
+    "threw": "should have none of the characters : * \" < > | %, got \"/a:b\""
+  },
+  "percent-encoded": {
+    "threw": "should have none of the characters : * \" < > | %, got \"/caf%C3%A9\""
+  },
+  "not-a-string": {
+    "threw": "should start with \"/\", got 42"
+  }
+}

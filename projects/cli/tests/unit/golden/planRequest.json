@@ -1,0 +1,34 @@
+{
+  "extra-file": {
+    "kind": "extra",
+    "file": "config/prod.json"
+  },
+  "asset": {
+    "kind": "dist",
+    "file": "assets/index-a.js"
+  },
+  "route": {
+    "kind": "shell"
+  },
+  "nested-route": {
+    "kind": "shell"
+  },
+  "root": {
+    "kind": "shell"
+  },
+  "missing-asset": {
+    "kind": "not-found"
+  },
+  "traversal": {
+    "kind": "not-found"
+  },
+  "dotted-path": {
+    "kind": "not-found"
+  },
+  "dotted-route-in-routes": {
+    "kind": "shell"
+  },
+  "dotted-route-in-routes-trailing-slash": {
+    "kind": "shell"
+  }
+}

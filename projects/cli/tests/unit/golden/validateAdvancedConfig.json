@@ -1,0 +1,320 @@
+{
+  "no-build": {
+    "ok": true,
+    "plan": null
+  },
+  "no-advanced": {
+    "ok": true,
+    "plan": null
+  },
+  "null-advanced": {
+    "ok": true,
+    "plan": null
+  },
+  "modulepreload-only": {
+    "ok": true,
+    "plan": {
+      "modulepreload": {
+        "exclude": []
+      },
+      "prerender": null
+    }
+  },
+  "modulepreload-exclude": {
+    "ok": true,
+    "plan": {
+      "modulepreload": {
+        "exclude": [
+          "^admin-"
+        ]
+      },
+      "prerender": null
+    }
+  },
+  "bad-regex": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.modulepreload.exclude[0]",
+        "message": "is not a valid regular expression: \"(\""
+      }
+    ]
+  },
+  "prerender-defaults": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/"
+        ],
+        "shell": "shell.html",
+        "waitFor": null,
+        "remove": [],
+        "hostname": "localhost",
+        "files": {},
+        "criticalCss": false,
+        "noSandbox": false
+      }
+    }
+  },
+  "prerender-full": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/",
+          "/about"
+        ],
+        "shell": "200.html",
+        "waitFor": "main",
+        "remove": [
+          ".later"
+        ],
+        "hostname": "prerender.invalid",
+        "files": {
+          "/config.json": "config/prod.json"
+        },
+        "criticalCss": true,
+        "noSandbox": false
+      }
+    }
+  },
+  "shell-null": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/"
+        ],
+        "shell": null,
+        "waitFor": null,
+        "remove": [],
+        "hostname": "localhost",
+        "files": {},
+        "criticalCss": false,
+        "noSandbox": false
+      }
+    }
+  },
+  "wrong-types": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.routes",
+        "message": "should be a non-empty list of paths like [\"/\"], got \"/\""
+      },
+      {
+        "key": "app.build.advanced.prerender.waitFor",
+        "message": "should be a CSS selector, got 3"
+      },
+      {
+        "key": "app.build.advanced.prerender.remove",
+        "message": "should be a list of CSS selectors, got \".x\""
+      },
+      {
+        "key": "app.build.advanced.prerender.criticalCss",
+        "message": "should be true or false, got \"yes\""
+      }
+    ]
+  },
+  "unknown-key": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerendr",
+        "message": "is not a known option (expected one of: modulepreload, prerender)"
+      }
+    ]
+  },
+  "shell-outside-dist": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.shell",
+        "message": "should be an .html file inside dist (like \"shell.html\") or null, got \"../shell.html\""
+      }
+    ]
+  },
+  "shell-overwrites-route": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.shell",
+        "message": "would overwrite a prerendered page (dist/index.html)"
+      }
+    ]
+  },
+  "duplicate-routes": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.routes",
+        "message": "lists the same page twice (dist/a/index.html)"
+      }
+    ]
+  },
+  "bad-hostname": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.hostname",
+        "message": "should be a hostname like \"localhost\", got \"http://x\""
+      }
+    ]
+  },
+  "bad-files": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.files",
+        "message": "has the URL \"config.json\", which should start with \"/\""
+      },
+      {
+        "key": "app.build.advanced.prerender.files[\"config.json\"]",
+        "message": "should be a file path relative to elm-land.json, got 3"
+      }
+    ]
+  },
+  "build-not-object": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build",
+        "message": "should be an object, got true"
+      }
+    ]
+  },
+  "uppercase-hostname": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/"
+        ],
+        "shell": "shell.html",
+        "waitFor": null,
+        "remove": [],
+        "hostname": "prerender.example",
+        "files": {},
+        "criticalCss": false,
+        "noSandbox": false
+      }
+    }
+  },
+  "ip-hostname": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.hostname",
+        "message": "should be a name, or \"127.0.0.1\": Chrome can only map names to the local server, got \"10.0.0.1\""
+      }
+    ]
+  },
+  "short-ipv4": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.hostname",
+        "message": "should be a name, or \"127.0.0.1\": Chrome can only map names to the local server, got \"10.1\""
+      }
+    ]
+  },
+  "integer-ipv4": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.hostname",
+        "message": "should be a name, or \"127.0.0.1\": Chrome can only map names to the local server, got \"167772161\""
+      }
+    ]
+  },
+  "hex-ipv4": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.hostname",
+        "message": "should be a name, or \"127.0.0.1\": Chrome can only map names to the local server, got \"0x7f.1\""
+      }
+    ]
+  },
+  "name-with-digits": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/"
+        ],
+        "shell": "shell.html",
+        "waitFor": null,
+        "remove": [],
+        "hostname": "web1.prerender.invalid",
+        "files": {},
+        "criticalCss": false,
+        "noSandbox": false
+      }
+    }
+  },
+  "loopback-ip": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/"
+        ],
+        "shell": "shell.html",
+        "waitFor": null,
+        "remove": [],
+        "hostname": "127.0.0.1",
+        "files": {},
+        "criticalCss": false,
+        "noSandbox": false
+      }
+    }
+  },
+  "files-outside-project": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.files[\"/a.json\"]",
+        "message": "should be a file inside the project, got \"../../secret.json\""
+      },
+      {
+        "key": "app.build.advanced.prerender.files[\"/b.json\"]",
+        "message": "should be a file inside the project, got \"/etc/passwd\""
+      }
+    ]
+  },
+  "no-sandbox": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/"
+        ],
+        "shell": "shell.html",
+        "waitFor": null,
+        "remove": [],
+        "hostname": "localhost",
+        "files": {},
+        "criticalCss": false,
+        "noSandbox": true
+      }
+    }
+  },
+  "no-sandbox-wrong-type": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.noSandbox",
+        "message": "should be true or false, got \"yes\""
+      }
+    ]
+  }
+}

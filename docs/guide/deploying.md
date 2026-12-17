@@ -84,3 +84,39 @@ To make sure that 404 requests work as expected, we recommend using this configu
   ]
 }
 ```
+
+## Prerendered pages
+
+If you use [`app.build.advanced.prerender`](/reference/elm-land-json#app-build-advanced-prerender), `dist` holds a prerendered `index.html` for each route you listed and an empty SPA shell, `dist/shell.html` by default. Configure your server like this:
+
+- A prerendered route gets its own file. `/` gets `dist/index.html`, and `/about` gets `dist/about/index.html`.
+- Every other route gets `dist/shell.html`, **not** `dist/index.html`. Otherwise the prerendered home page would flash before the right page is drawn.
+
+With Netlify, files that exist are served first, so one rule is enough:
+
+```toml
+[[redirects]]
+  from = "/*"
+  to = "/shell.html"
+  status = 200
+```
+
+With nginx:
+
+```nginx
+location / {
+  try_files $uri $uri/index.html /shell.html;
+}
+```
+
+With Vercel, files that exist are also served first. Point the rewrite at the shell instead of `/`, which now holds the prerendered home page:
+
+```json
+{
+  "buildCommand": "npx elm-land build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/shell.html" }
+  ]
+}
+```

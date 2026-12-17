@@ -1,0 +1,32 @@
+{
+  "two-hints": {
+    "html": "<!DOCTYPE html>\n<html>\n<head>\n  <script type=\"module\" src=\"/assets/index-a.js\"></script>\n    <link rel=\"modulepreload\" crossorigin href=\"/assets/a.js\">\n    <link rel=\"modulepreload\" crossorigin href=\"/assets/b.js\">\n  </head>\n<body>\n</body>\n</html>",
+    "added": [
+      "/assets/a.js",
+      "/assets/b.js"
+    ]
+  },
+  "none": {
+    "html": "<!DOCTYPE html>\n<html>\n<head>\n  <script type=\"module\" src=\"/assets/index-a.js\"></script>\n  </head>\n<body>\n</body>\n</html>",
+    "added": []
+  },
+  "duplicate": {
+    "html": "<!DOCTYPE html>\n<html>\n<head>\n  <script type=\"module\" src=\"/assets/index-a.js\"></script>\n    <link rel=\"modulepreload\" crossorigin href=\"/assets/a.js\">\n  </head>\n<body>\n</body>\n</html>",
+    "added": [
+      "/assets/a.js"
+    ]
+  },
+  "already-there": {
+    "html": "<!DOCTYPE html>\n<html>\n<head>\n  <script type=\"module\" src=\"/assets/index-a.js\"></script>\n  <link rel=\"modulepreload\" href=\"/assets/a.js\"></head>\n<body>\n</body>\n</html>",
+    "added": []
+  },
+  "dollar-in-href": {
+    "html": "<!DOCTYPE html>\n<html>\n<head>\n  <script type=\"module\" src=\"/assets/index-a.js\"></script>\n    <link rel=\"modulepreload\" crossorigin href=\"/assets/$&.js\">\n  </head>\n<body>\n</body>\n</html>",
+    "added": [
+      "/assets/$&.js"
+    ]
+  },
+  "no-head": {
+    "threw": "the HTML has no </head>"
+  }
+}

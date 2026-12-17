@@ -1,5 +1,6 @@
 import { Files } from "../files.js"
 import { Utils, Terminal } from "./_utils.js"
+import { projectElmVersionProblem } from "../elm-version.js"
 
 let printHelpInfo = () => {
   return {
@@ -35,10 +36,17 @@ let run = async () => {
     // TODO: Warn user about invalid config JSON
   }
 
+  let elmVersionProblem = projectElmVersionProblem({ intro: Utils.intro, colors: Terminal })
+  if (elmVersionProblem) {
+    return Promise.reject(elmVersionProblem)
+  }
+
   return {
-    message: [
+    message: ({ notes = [] } = {}) => [
       '',
       Utils.intro.success(`build was successful.`),
+      ...notes.map(note => `    ${Terminal.green('✓')} ${note}`),
+      ...(notes.length > 0 ? [''] : [])
     ].join('\n'),
     files: [],
     effects: [

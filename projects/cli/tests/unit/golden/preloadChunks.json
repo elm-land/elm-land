@@ -1,0 +1,15 @@
+{
+  "typical": [
+    "assets/deep-d.js",
+    "assets/lazy-b.js",
+    "assets/shared-s.js"
+  ],
+  "no-imports": [],
+  "unreachable-chunk": [],
+  "cycle": [
+    "assets/x.js",
+    "assets/y.js"
+  ],
+  "unknown-import": [],
+  "no-entry": []
+}
