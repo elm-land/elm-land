@@ -134,6 +134,8 @@ function canLaunchBrowser {
   cd tests/tmp/advanced-prerender
   if ! canLaunchBrowser; then
     cd ../../..
+    # CI sets this so a missing browser fails instead of skipping
+    [ "$ELM_LAND_TEST_PRERENDER" != "required" ]
     skip "puppeteer is not installed or cannot start a browser"
   fi
   setBuildConfig '{ "advanced": { "prerender": { "routes": ["/", "/about", "/docs/v1.2"], "shell": "spa/shell.html", "noSandbox": true } } }'
