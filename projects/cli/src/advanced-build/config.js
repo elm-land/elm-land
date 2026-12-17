@@ -3,15 +3,19 @@
 // Strata:
 //   Value     AdvancedPlan     { modulepreload: { exclude } | null,
 //                                prerender: { routes, shell, waitFor, remove,
-//                                             hostname, files, criticalCss } | null }
+//                                             hostname, files, criticalCss, noSandbox } | null }
 //             ConfigProblem    { key, message }
 //   Port      Colors           { cyan, pink }: (text) => text
-//   Promote   routeToOutputPath, validateAdvancedConfig, describeConfigProblems  (pure)
+//   Promote   routeToOutputPath, isInsideProject, validateAdvancedConfig,
+//             describeConfigProblems  (pure)
+
+import path from 'path'
 
 /**
  * @typedef {{ exclude: string[] }} ModulepreloadPlan
  * @typedef {{ routes: string[], shell: string | null, waitFor: string | null, remove: string[],
- *             hostname: string, files: Record<string, string>, criticalCss: boolean }} PrerenderPlan
+ *             hostname: string, files: Record<string, string>, criticalCss: boolean,
+ *             noSandbox: boolean }} PrerenderPlan
  * @typedef {{ modulepreload: ModulepreloadPlan | null, prerender: PrerenderPlan | null }} AdvancedPlan
  * @typedef {{ key: string, message: string }} ConfigProblem
  * @typedef {{ cyan: (text: string) => string, pink: (text: string) => string }} Colors
@@ -36,6 +40,10 @@ export const routeToOutputPath = (route) => {
   if (/[?#\\]/.test(route)) {
     throw new Error(`should have no query, fragment or backslash, got ${show(route)}`)
   }
+  // Not valid in Windows file names, or percent-encoded (servers look up the decoded path)
+  if (/[:*"<>|%]/.test(route)) {
+    throw new Error(`should have none of the characters : * " < > | %, got ${show(route)}`)
+  }
   let segments = route.slice(1).replace(/\/$/, '').split('/')
   if (segments.length === 1 && segments[0] === '') return 'index.html'
   if (segments.some(segment => segment === '' || segment === '.' || segment === '..')) {
@@ -50,6 +58,22 @@ const isSafeRelativeHtml = (file) =>
   !file.startsWith('/') &&
   !file.includes('\\') &&
   file.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..')
+
+/**
+ * A relative path that stays inside the folder it is resolved from.
+ *
+ * @param {string} file
+ * @returns {boolean}
+ */
+export const isInsideProject = (file) => {
+  let normalized = path.posix.normalize(file.replace(/\\/g, '/'))
+  return !path.posix.isAbsolute(normalized) &&
+    !/^[A-Za-z]:/.test(normalized) &&
+    normalized !== '..' &&
+    !normalized.startsWith('../')
+}
+
+const ipv4 = /^\d{1,3}(\.\d{1,3}){3}$/
 
 const checkUnknownKeys = (object, allowed, at, problem) =>
   Object.keys(object)
@@ -104,6 +128,8 @@ const readFiles = (files, at, problem) => {
     }
     if (typeof file !== 'string' || file === '') {
       problem(`${at}.files["${urlPath}"]`, `should be a file path relative to elm-land.json, got ${show(file)}`)
+    } else if (!isInsideProject(file)) {
+      problem(`${at}.files["${urlPath}"]`, `should be a file inside the project, got ${show(file)}`)
     }
   })
 }
@@ -111,7 +137,7 @@ const readFiles = (files, at, problem) => {
 const readPrerender = (pr, problem) => {
   let at = `${root}.prerender`
   if (!isObject(pr)) return problem(at, `should be an object, got ${show(pr)}`)
-  checkUnknownKeys(pr, ['routes', 'shell', 'waitFor', 'remove', 'hostname', 'files', 'criticalCss'], at, problem)
+  checkUnknownKeys(pr, ['routes', 'shell', 'waitFor', 'remove', 'hostname', 'files', 'criticalCss', 'noSandbox'], at, problem)
 
   let outputs = readRoutes(pr.routes, at, problem)
 
@@ -132,9 +158,19 @@ const readPrerender = (pr, problem) => {
     problem(`${at}.remove`, `should be a list of CSS selectors, got ${show(pr.remove)}`)
   }
 
+  // Lowercased, as browsers report it in a URL's origin
   let hostname = pr.hostname === undefined ? 'localhost' : pr.hostname
   if (typeof hostname !== 'string' || !/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(hostname)) {
     problem(`${at}.hostname`, `should be a hostname like "localhost", got ${show(pr.hostname)}`)
+  } else if (ipv4.test(hostname) && hostname !== '127.0.0.1') {
+    problem(`${at}.hostname`, `should be a name, or "127.0.0.1": Chrome can only map names to the local server, got ${show(pr.hostname)}`)
+  } else {
+    hostname = hostname.toLowerCase()
+  }
+
+  let noSandbox = pr.noSandbox === undefined ? false : pr.noSandbox
+  if (typeof noSandbox !== 'boolean') {
+    problem(`${at}.noSandbox`, `should be true or false, got ${show(pr.noSandbox)}`)
   }
 
   let files = pr.files === undefined ? {} : pr.files
@@ -145,7 +181,7 @@ const readPrerender = (pr, problem) => {
     problem(`${at}.criticalCss`, `should be true or false, got ${show(pr.criticalCss)}`)
   }
 
-  return { routes: pr.routes, shell, waitFor, remove, hostname, files, criticalCss }
+  return { routes: pr.routes, shell, waitFor, remove, hostname, files, criticalCss, noSandbox }
 }
 
 /**
