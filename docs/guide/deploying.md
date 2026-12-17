@@ -108,3 +108,15 @@ location / {
   try_files $uri $uri/index.html /shell.html;
 }
 ```
+
+With Vercel, files that exist are also served first. Point the rewrite at the shell instead of `/`, which now holds the prerendered home page:
+
+```json
+{
+  "buildCommand": "npx elm-land build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/shell.html" }
+  ]
+}
+```

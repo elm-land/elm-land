@@ -562,6 +562,7 @@ Just like with Vite, this `proxy` setting only applies to the __development__ se
 to do something similar to get `/api` forwarding to your production API server another way.
 
 :::
+
 ## app.build
 
 ::: info TYPE
@@ -586,6 +587,7 @@ Optional settings for `elm-land build`. Leave the field out and the build stays 
         , hostname : String            -- default: "localhost"
         , files : Dict String String   -- default: {}
         , criticalCss : Bool           -- default: false
+        , noSandbox : Bool             -- default: false
         }
 }
 ```
@@ -619,9 +621,9 @@ Extra steps that run on the `dist` folder after the normal build. They help the 
 
 #### app.build.advanced.modulepreload
 
-Adds a `<link rel="modulepreload">` to `dist/index.html` for every JS chunk in `dist/assets` except the entry. The browser then fetches the chunks your code loads with `import()` while it parses the HTML.
+Adds a `<link rel="modulepreload">` to `dist/index.html` for every JS chunk your app imports, directly or with `import()`, taken from the build that just ran. The entry itself and files left in `dist` by earlier builds get no hint. The browser then fetches those chunks while it parses the HTML.
 
-- `exclude`: regular expressions, tested against each chunk's file name (for example `"^admin-"`). Use it for chunks that most visitors never load.
+- `exclude`: regular expressions, tested against each chunk's file name (for example `"^admin-"`). Use it for chunks that most visitors never load. Chunks imported only by an excluded chunk get no hint either.
 
 #### app.build.advanced.prerender
 
@@ -633,18 +635,21 @@ This step needs [puppeteer](https://pptr.dev). Install it in your project:
 npm install --save-dev puppeteer
 ```
 
-- `routes`: the paths to capture. Route `R` is written to `dist/R/index.html`, and `"/"` is written to `dist/index.html`.
+- `routes`: the paths to capture. Route `R` is written to `dist/R/index.html`, and `"/"` is written to `dist/index.html`. A route has no query or fragment and none of the characters `: * " < > | %`. Each route must answer HTTP 200, or the build fails.
 - `shell`: where the untouched SPA shell (the empty `<body>`) is kept, so your server can answer every other route with it. See [Deploying](/guide/deploying#prerendered-pages). Use `null` to skip it.
 - `waitFor`: a CSS selector to wait for after the network is quiet, for content your app shows after an HTTP request or a timer.
 - `remove`: CSS selectors for nodes to leave out of the saved HTML, for example content you add later, one frame at a time.
-- `hostname`: the hostname the page is opened at. A name other than `localhost` still reaches the local build server, so an app that does something special on `localhost` takes its production path.
-- `files`: extra URLs the local server answers from files in your project, for example `{ "/config/app-config.json": "config/production.json" }`. Paths are relative to `elm-land.json`.
-- `criticalCss`: inlines the CSS rules the saved HTML uses with [Beasties](https://github.com/danielroe/beasties). The full stylesheets still load, without blocking the first paint. Needs `npm install --save-dev beasties`.
+- `hostname`: the hostname the page is opened at. A name other than `localhost` still reaches the local build server, so an app that does something special on `localhost` takes its production path. Use a name: an IP address other than `127.0.0.1` is refused, because Chrome would send it to the real network.
+- `files`: extra URLs the local server answers from files in your project, for example `{ "/config/app-config.json": "config/production.json" }`. Paths are relative to `elm-land.json` and must stay inside the project.
+- `criticalCss`: inlines the CSS rules the saved HTML uses with [Beasties](https://github.com/danielroe/beasties). The full stylesheets still load, without blocking the first paint. Needs `npm install --save-dev beasties`. The stylesheet links get an `onload="this.rel='stylesheet'"` attribute, so a Content Security Policy must allow inline event handlers (`script-src-attr 'unsafe-inline'`, or `'unsafe-hashes'` with the handler's hash).
+- `noSandbox`: starts Chrome with `--no-sandbox`. Chrome's sandbox often cannot start in Docker containers, as root, or on some CI runners, and Chrome then fails to launch. Turn this on only there; the page loaded is your own build.
 
 During the capture, image, media and font requests are skipped, and so are requests to other origins. If the page throws an error, the build fails and names the route.
 
 ::: warning
 
 The prerendered HTML is captured once, at build time. Only prerender routes whose first view is the same for every visitor.
+
+Prerendering does not work with [`useHashRouting`](#app-router-usehashrouting): every hash route is served from `/`, so only `"/"` could be prerendered, and its HTML would show on every route.
 
 :::
