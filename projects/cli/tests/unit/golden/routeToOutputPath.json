@@ -1,0 +1,21 @@
+{
+  "root": "index.html",
+  "one-segment": "about/index.html",
+  "trailing-slash": "about/index.html",
+  "nested": "blog/intro/index.html",
+  "no-leading-slash": {
+    "threw": "should start with \"/\", got \"about\""
+  },
+  "dot-dot": {
+    "threw": "should have no empty, \".\" or \"..\" segments, got \"/../etc\""
+  },
+  "empty-segment": {
+    "threw": "should have no empty, \".\" or \"..\" segments, got \"/a//b\""
+  },
+  "query": {
+    "threw": "should have no query, fragment or backslash, got \"/search?q=1\""
+  },
+  "not-a-string": {
+    "threw": "should start with \"/\", got 42"
+  }
+}

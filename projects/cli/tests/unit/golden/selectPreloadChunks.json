@@ -1,0 +1,15 @@
+{
+  "typical": [
+    "lazy-b.js"
+  ],
+  "no-exclude": [
+    "a.js",
+    "b.js"
+  ],
+  "no-entry": [
+    "x.js"
+  ],
+  "two-patterns": [
+    "b-1.js"
+  ]
+}
