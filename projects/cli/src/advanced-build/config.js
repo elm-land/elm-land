@@ -9,6 +9,7 @@
 //   Promote   routeToOutputPath, isInsideProject, validateAdvancedConfig,
 //             describeConfigProblems  (pure)
 
+import net from 'net'
 import path from 'path'
 
 /**
@@ -49,6 +50,10 @@ export const routeToOutputPath = (route) => {
   if (segments.some(segment => segment === '' || segment === '.' || segment === '..')) {
     throw new Error(`should have no empty, "." or ".." segments, got ${show(route)}`)
   }
+  // "/about.html" would become about.html/index.html, and "/index.html" collides with dist/index.html
+  if (segments[segments.length - 1].toLowerCase().endsWith('.html')) {
+    throw new Error(`should be a page path, not an .html file (use "/" instead of "/index.html"), got ${show(route)}`)
+  }
   return [...segments, 'index.html'].join('/')
 }
 
@@ -73,7 +78,15 @@ export const isInsideProject = (file) => {
     !normalized.startsWith('../')
 }
 
-const ipv4 = /^\d{1,3}(\.\d{1,3}){3}$/
+// True for anything a browser reads as an IP address, short forms included
+// ("10.1", "167772161" and "0x7f.1" all parse as IPv4 hosts)
+const isIpHost = (hostname) => {
+  try {
+    return net.isIP(new URL(`http://${hostname}`).hostname) !== 0
+  } catch (_) {
+    return false
+  }
+}
 
 const checkUnknownKeys = (object, allowed, at, problem) =>
   Object.keys(object)
@@ -162,7 +175,7 @@ const readPrerender = (pr, problem) => {
   let hostname = pr.hostname === undefined ? 'localhost' : pr.hostname
   if (typeof hostname !== 'string' || !/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(hostname)) {
     problem(`${at}.hostname`, `should be a hostname like "localhost", got ${show(pr.hostname)}`)
-  } else if (ipv4.test(hostname) && hostname !== '127.0.0.1') {
+  } else if (isIpHost(hostname) && hostname !== '127.0.0.1') {
     problem(`${at}.hostname`, `should be a name, or "127.0.0.1": Chrome can only map names to the local server, got ${show(pr.hostname)}`)
   } else {
     hostname = hostname.toLowerCase()

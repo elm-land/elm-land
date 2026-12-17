@@ -16,6 +16,12 @@
     "threw": "should have no query, fragment or backslash, got \"/search?q=1\""
   },
   "dotted": "docs/v1.2/index.html",
+  "index-html": {
+    "threw": "should be a page path, not an .html file (use \"/\" instead of \"/index.html\"), got \"/index.html\""
+  },
+  "html-file": {
+    "threw": "should be a page path, not an .html file (use \"/\" instead of \"/index.html\"), got \"/blog/post.HTML\""
+  },
   "windows-illegal": {
     "threw": "should have none of the characters : * \" < > | %, got \"/a:b\""
   },

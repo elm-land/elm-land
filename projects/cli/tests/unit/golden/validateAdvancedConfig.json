@@ -214,6 +214,51 @@
       }
     ]
   },
+  "short-ipv4": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.hostname",
+        "message": "should be a name, or \"127.0.0.1\": Chrome can only map names to the local server, got \"10.1\""
+      }
+    ]
+  },
+  "integer-ipv4": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.hostname",
+        "message": "should be a name, or \"127.0.0.1\": Chrome can only map names to the local server, got \"167772161\""
+      }
+    ]
+  },
+  "hex-ipv4": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.hostname",
+        "message": "should be a name, or \"127.0.0.1\": Chrome can only map names to the local server, got \"0x7f.1\""
+      }
+    ]
+  },
+  "name-with-digits": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/"
+        ],
+        "shell": "shell.html",
+        "waitFor": null,
+        "remove": [],
+        "hostname": "web1.prerender.invalid",
+        "files": {},
+        "criticalCss": false,
+        "noSandbox": false
+      }
+    }
+  },
   "loopback-ip": {
     "ok": true,
     "plan": {

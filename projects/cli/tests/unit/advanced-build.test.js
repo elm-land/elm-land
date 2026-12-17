@@ -26,6 +26,8 @@ trifecta({
     'empty-segment': ['/a//b'],
     'query': ['/search?q=1'],
     'dotted': ['/docs/v1.2'],
+    'index-html': ['/index.html'],
+    'html-file': ['/blog/post.HTML'],
     'windows-illegal': ['/a:b'],
     'percent-encoded': ['/caf%C3%A9'],
     'not-a-string': [42]
@@ -36,6 +38,14 @@ trifecta({
       output === parts.join('/') + '/index.html' && routeToOutputPath(route + '/') === output
   },
   mutants: {
+    'allows-html-routes': (route) => {
+      try {
+        return routeToOutputPath(route)
+      } catch (error) {
+        if (!/\.html/.test(error.message)) throw error
+        return route.slice(1) + '/index.html'
+      }
+    },
     'flat-file': (route) => route === '/' ? 'index.html' : route.slice(1).replace(/\/$/, '') + '.html',
     'keeps-dot-dot': (route) => route === '/' ? 'index.html' : route.slice(1).replace(/\/$/, '') + '/index.html',
     'root-in-folder': (route) => route.slice(1).replace(/\/$/, '') + '/index.html'
@@ -81,6 +91,10 @@ trifecta({
     'build-not-object': [withBuild(true)],
     'uppercase-hostname': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: 'Prerender.Example' } } })],
     'ip-hostname': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: '10.0.0.1' } } })],
+    'short-ipv4': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: '10.1' } } })],
+    'integer-ipv4': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: '167772161' } } })],
+    'hex-ipv4': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: '0x7f.1' } } })],
+    'name-with-digits': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: 'web1.prerender.invalid' } } })],
     'loopback-ip': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: '127.0.0.1' } } })],
     'files-outside-project': [withBuild({ advanced: { prerender: { routes: ['/'], files: { '/a.json': '../../secret.json', '/b.json': '/etc/passwd' } } } })],
     'no-sandbox': [withBuild({ advanced: { prerender: { routes: ['/'], noSandbox: true } } })],
@@ -108,6 +122,14 @@ trifecta({
       return result.ok && result.plan.prerender && typeof hostname === 'string'
         ? { ...result, plan: { ...result.plan, prerender: { ...result.plan.prerender, hostname } } }
         : result
+    },
+    'dotted-quad-check-only': (config) => {
+      let result = validateAdvancedConfig(config)
+      let pr = config && config.app && config.app.build && config.app.build.advanced && config.app.build.advanced.prerender
+      let hostname = pr && pr.hostname
+      if (result.ok || typeof hostname !== 'string' || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) return result
+      let problems = result.problems.filter(problem => !problem.key.endsWith('.hostname'))
+      return problems.length ? { ok: false, problems } : validateAdvancedConfig({ ...config, app: { ...config.app, build: { advanced: { ...config.app.build.advanced, prerender: { ...pr, hostname: 'localhost' } } } } })
     },
     'ignores-unknown-keys': (config) => {
       let result = validateAdvancedConfig(config)
