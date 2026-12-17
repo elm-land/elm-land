@@ -6,7 +6,7 @@ import { routeToOutputPath, validateAdvancedConfig, isInsideProject } from '../.
 import { preloadChunks, addModulepreloadHints, injectBody } from '../../src/advanced-build/html.js'
 import { bundleChunks } from '../../src/advanced-build/index.js'
 import { planRequest } from '../../src/advanced-build/server.js'
-import { hostResolverArgs, shouldContinueRequest } from '../../src/advanced-build/capture.js'
+import { hostResolverArgs, shouldContinueRequest, describeLaunchFailure } from '../../src/advanced-build/capture.js'
 import { describeAdvancedBuildError } from '../../src/advanced-build/errors.js'
 
 const segment = fc.stringMatching(/^[a-z0-9][a-z0-9-]{0,8}$/)
@@ -306,6 +306,13 @@ test('shouldContinueRequest lets through same-origin code and data only', () => 
   assert.equal(shouldContinueRequest({ url: origin + '/v.mp4', resourceType: 'media' }, origin), false)
   assert.equal(shouldContinueRequest({ url: 'https://cdn.example/x.js', resourceType: 'script' }, origin), false)
   assert.equal(shouldContinueRequest({ url: 'not a url', resourceType: 'script' }, origin), false)
+})
+
+test('describeLaunchFailure points to noSandbox only for sandbox errors', () => {
+  let sandbox = 'Failed to launch the browser process! No usable sandbox!'
+  assert.match(describeLaunchFailure(sandbox, false), /"noSandbox": true/)
+  assert.equal(describeLaunchFailure(sandbox, true), sandbox)
+  assert.equal(describeLaunchFailure('Could not find Chrome (ver. 140)', false), 'Could not find Chrome (ver. 140)')
 })
 
 test('describeAdvancedBuildError names the install command and the failing route', () => {

@@ -1,6 +1,6 @@
 // Opens routes in headless Chrome (puppeteer) and captures the <body> markup.
 //
-//   Promote   hostResolverArgs, shouldContinueRequest   (pure)
+//   Promote   hostResolverArgs, shouldContinueRequest, describeLaunchFailure   (pure)
 //   Collect   captureRoutes                              (IO)
 
 import { AdvancedBuildError } from './errors.js'
@@ -32,6 +32,20 @@ export const shouldContinueRequest = ({ url, resourceType }, origin) => {
   } catch (_) {
     return false
   }
+}
+
+/**
+ * The launch error, with a pointer to "noSandbox" when Chrome's sandbox is what failed.
+ *
+ * @param {string} message
+ * @param {boolean} noSandbox
+ * @returns {string}
+ */
+export const describeLaunchFailure = (message, noSandbox) => {
+  let text = String(message || 'Chrome did not start')
+  return !noSandbox && /sandbox/i.test(text)
+    ? `${text}\n\nChrome's sandbox cannot start here (common in Docker, as root, and on\nUbuntu 23.10+). Set "noSandbox": true under app.build.advanced.prerender.`
+    : text
 }
 
 const timeoutMs = 60_000
@@ -75,13 +89,18 @@ const captureOne = async ({ browser, origin, route, prerender }) => {
  */
 export const captureRoutes = async ({ puppeteer, prerender, port }) => {
   let origin = new URL(`http://${prerender.hostname}:${port}`).origin
-  let browser = await puppeteer.launch({
-    headless: true,
-    args: [
-      ...(prerender.noSandbox ? ['--no-sandbox'] : []),
-      ...hostResolverArgs(prerender.hostname)
-    ]
-  })
+  let browser
+  try {
+    browser = await puppeteer.launch({
+      headless: true,
+      args: [
+        ...(prerender.noSandbox ? ['--no-sandbox'] : []),
+        ...hostResolverArgs(prerender.hostname)
+      ]
+    })
+  } catch (error) {
+    throw new AdvancedBuildError(describeLaunchFailure(error && error.message, prerender.noSandbox), { kind: 'step', step: 'starting Chrome' })
+  }
   let bodies = {}
   try {
     for (let route of prerender.routes) {
