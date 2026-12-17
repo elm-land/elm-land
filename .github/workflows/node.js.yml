@@ -71,14 +71,15 @@ jobs:
       # outside the pnpm tree and linked in, so package.json and the lockfile stay as they are
       - name: "Install puppeteer"
         run: |
-          npm install --prefix "$RUNNER_TEMP/peers" --no-audit --no-fund puppeteer
+          npm install --prefix "$RUNNER_TEMP/peers" --no-audit --no-fund puppeteer@26.2.0
           ln -s "$RUNNER_TEMP/peers/node_modules/puppeteer" node_modules/puppeteer
       - name: "Build Elm code generator"
         run: pnpm run setup
       - name: "Make elm-land available in terminal"
         run: npm link
       - name: "Run the advanced build tests"
-        run: pnpm exec bats tests/10-advanced-build.bats
+        # Not through pnpm, which could object to the linked package
+        run: ./node_modules/.bin/bats tests/10-advanced-build.bats
         env:
           ELM_LAND_TEST_PRERENDER: required
 
