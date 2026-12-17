@@ -47,7 +47,10 @@ const captureOne = async ({ browser, origin, route, prerender }) => {
       : request.abort())
 
   try {
-    await page.goto(origin + route, { waitUntil: 'networkidle0', timeout: timeoutMs })
+    let response = await page.goto(origin + route, { waitUntil: 'networkidle0', timeout: timeoutMs })
+    if (!response || !response.ok()) {
+      throw new Error(`the page answered HTTP ${response ? response.status() : 'nothing'}`)
+    }
     if (prerender.waitFor) {
       await page.waitForSelector(prerender.waitFor, { timeout: timeoutMs })
     }
@@ -71,12 +74,13 @@ const captureOne = async ({ browser, origin, route, prerender }) => {
  * @returns {Promise<Record<string, string>>}  route -> body innerHTML
  */
 export const captureRoutes = async ({ puppeteer, prerender, port }) => {
-  let origin = `http://${prerender.hostname}:${port}`
-  // --no-sandbox: Chrome's sandbox is often unavailable in containers and CI,
-  // and only the app's own same-origin code is loaded here.
+  let origin = new URL(`http://${prerender.hostname}:${port}`).origin
   let browser = await puppeteer.launch({
     headless: true,
-    args: ['--no-sandbox', ...hostResolverArgs(prerender.hostname)]
+    args: [
+      ...(prerender.noSandbox ? ['--no-sandbox'] : []),
+      ...hostResolverArgs(prerender.hostname)
+    ]
   })
   let bodies = {}
   try {
@@ -84,7 +88,8 @@ export const captureRoutes = async ({ puppeteer, prerender, port }) => {
       bodies[route] = await captureOne({ browser, origin, route, prerender })
     }
   } finally {
-    await browser.close()
+    // A close failure must not hide the capture's own error
+    await browser.close().catch(() => { })
   }
   return bodies
 }

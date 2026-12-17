@@ -13,12 +13,17 @@ import path from 'path'
  * How the local server answers a path.
  *
  * @param {string} pathname   the decoded URL path, e.g. "/assets/index.js"
- * @param {{ files: Record<string, string>, isDistFile: (relative: string) => boolean }} options
+ * @param {{ files: Record<string, string>, routes?: string[], isDistFile: (relative: string) => boolean }} options
  * @returns {{ kind: 'extra', file: string } | { kind: 'dist', file: string } | { kind: 'shell' } | { kind: 'not-found' }}
  */
-export const planRequest = (pathname, { files, isDistFile }) => {
+export const planRequest = (pathname, { files, routes = [], isDistFile }) => {
   if (Object.prototype.hasOwnProperty.call(files, pathname)) {
     return { kind: 'extra', file: files[pathname] }
+  }
+  // A configured route is a page even when it looks like a file ("/docs/v1.2")
+  let withoutSlash = (p) => p.length > 1 ? p.replace(/\/$/, '') : p
+  if (routes.some(route => withoutSlash(route) === withoutSlash(pathname))) {
+    return { kind: 'shell' }
   }
   let segments = pathname.split('/').filter(segment => segment !== '')
   if (segments.some(segment => segment === '..' || segment.includes('\\'))) {
@@ -61,10 +66,10 @@ const isFile = (file) => {
 /**
  * Serves dist on 127.0.0.1, on a free port.
  *
- * @param {{ distDir: string, projectDir: string, shell: string, files: Record<string, string> }} options
+ * @param {{ distDir: string, projectDir: string, shell: string, files: Record<string, string>, routes: string[] }} options
  * @returns {Promise<{ port: number, close: () => Promise<void> }>}
  */
-export const serveDist = async ({ distDir, projectDir, shell, files }) => {
+export const serveDist = async ({ distDir, projectDir, shell, files, routes }) => {
   let server = http.createServer(async (req, res) => {
     let pathname
     try {
@@ -75,6 +80,7 @@ export const serveDist = async ({ distDir, projectDir, shell, files }) => {
     }
     let answer = planRequest(pathname, {
       files,
+      routes,
       isDistFile: (relative) => isFile(path.join(distDir, relative))
     })
     try {
