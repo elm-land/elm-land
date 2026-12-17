@@ -562,3 +562,89 @@ Just like with Vite, this `proxy` setting only applies to the __development__ se
 to do something similar to get `/api` forwarding to your production API server another way.
 
 :::
+## app.build
+
+::: info TYPE
+```elm
+{ advanced : Maybe Advanced }
+```
+:::
+
+Optional settings for `elm-land build`. Leave the field out and the build stays exactly as it was.
+
+### app.build.advanced
+
+::: info TYPE
+```elm
+{ modulepreload : Maybe { exclude : List String }
+, prerender :
+    Maybe
+        { routes : List String
+        , shell : Maybe String         -- default: "shell.html"
+        , waitFor : Maybe String
+        , remove : List String         -- default: []
+        , hostname : String            -- default: "localhost"
+        , files : Dict String String   -- default: {}
+        , criticalCss : Bool           -- default: false
+        }
+}
+```
+:::
+
+Extra steps that run on the `dist` folder after the normal build. They help the first paint of a page on slow networks. Each step is off unless it is listed.
+
+::: tip EXAMPLE
+
+```jsonc
+{
+  "app": {
+    // ...
+    "build": {
+      "advanced": {
+        "modulepreload": { "exclude": ["^admin-"] },
+        "prerender": {
+          "routes": ["/"],
+          "shell": "shell.html",
+          "waitFor": "main",
+          "remove": [".added-later"],
+          "criticalCss": true
+        }
+      }
+    }
+  }
+}
+```
+
+:::
+
+#### app.build.advanced.modulepreload
+
+Adds a `<link rel="modulepreload">` to `dist/index.html` for every JS chunk in `dist/assets` except the entry. The browser then fetches the chunks your code loads with `import()` while it parses the HTML.
+
+- `exclude`: regular expressions, tested against each chunk's file name (for example `"^admin-"`). Use it for chunks that most visitors never load.
+
+#### app.build.advanced.prerender
+
+Opens each route in headless Chrome, waits for the network to go quiet, and saves the `<body>` your app rendered into `dist`. Visitors see that HTML before any JavaScript runs. `Browser.application` adopts the existing `<body>` when it starts, so the prerendered nodes are kept and nothing repaints.
+
+This step needs [puppeteer](https://pptr.dev). Install it in your project:
+
+```sh
+npm install --save-dev puppeteer
+```
+
+- `routes`: the paths to capture. Route `R` is written to `dist/R/index.html`, and `"/"` is written to `dist/index.html`.
+- `shell`: where the untouched SPA shell (the empty `<body>`) is kept, so your server can answer every other route with it. See [Deploying](/guide/deploying#prerendered-pages). Use `null` to skip it.
+- `waitFor`: a CSS selector to wait for after the network is quiet, for content your app shows after an HTTP request or a timer.
+- `remove`: CSS selectors for nodes to leave out of the saved HTML, for example content you add later, one frame at a time.
+- `hostname`: the hostname the page is opened at. A name other than `localhost` still reaches the local build server, so an app that does something special on `localhost` takes its production path.
+- `files`: extra URLs the local server answers from files in your project, for example `{ "/config/app-config.json": "config/production.json" }`. Paths are relative to `elm-land.json`.
+- `criticalCss`: inlines the CSS rules the saved HTML uses with [Beasties](https://github.com/danielroe/beasties). The full stylesheets still load, without blocking the first paint. Needs `npm install --save-dev beasties`.
+
+During the capture, image, media and font requests are skipped, and so are requests to other origins. If the page throws an error, the build fails and names the route.
+
+::: warning
+
+The prerendered HTML is captured once, at build time. Only prerender routes whose first view is the same for every visitor.
+
+:::
