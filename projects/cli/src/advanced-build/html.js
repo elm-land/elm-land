@@ -1,38 +1,46 @@
-// HTML transforms on the built shell (pure).
+// HTML transforms on the built shell, and the chunk list they hint (pure).
 //
-//   Promote   findEntryChunk, selectPreloadChunks, addModulepreloadHints, injectBody
+//   Value     BundleChunk   { fileName, isEntry, imports, dynamicImports }
+//             (the "chunk" items of the RollupOutput vite.build returns)
+//   Promote   preloadChunks, addModulepreloadHints, injectBody
 
 /**
- * The file name of the entry chunk Vite put in the shell.
- *
- * @param {string} html
- * @returns {string | null}  e.g. "index-5NzVIir7.js"
+ * @typedef {{ fileName: string, isEntry: boolean, imports: string[], dynamicImports: string[] }} BundleChunk
  */
-export const findEntryChunk = (html) => {
-  for (let match of html.matchAll(/<script\b[^>]*>/g)) {
-    let tag = match[0]
-    if (!/\btype="module"/.test(tag)) continue
-    let src = /\bsrc="\/assets\/([^"/]+\.js)"/.exec(tag)
-    if (src) return src[1]
-  }
-  return null
-}
 
 /**
- * The chunks that get a modulepreload hint: every .js file except the entry
- * and the ones an exclude pattern matches.
+ * The chunks that get a modulepreload hint: every chunk the entries import,
+ * statically or with import(), transitively. Entries are left out. An excluded
+ * chunk is not hinted, and neither is what only it imports.
  *
- * @param {string[]} files    file names in dist/assets
- * @param {string | null} entry
- * @param {string[]} exclude  regular expressions, tested against the file name
+ * Paths are dist-relative file names from the bundle, e.g. "assets/lazy-1a2b.js".
+ *
+ * @param {BundleChunk[]} chunks
+ * @param {string[]} exclude  regular expressions, tested against the file's base name
  * @returns {string[]}
  */
-export const selectPreloadChunks = (files, entry, exclude) => {
+export const preloadChunks = (chunks, exclude) => {
   let patterns = exclude.map(pattern => new RegExp(pattern))
-  return files
-    .filter(file => file.endsWith('.js') && file !== entry)
-    .filter(file => !patterns.some(pattern => pattern.test(file)))
-    .sort()
+  let byName = new Map(chunks.map(chunk => [chunk.fileName, chunk]))
+  let isExcluded = (fileName) => {
+    let baseName = fileName.split('/').pop()
+    return patterns.some(pattern => pattern.test(baseName))
+  }
+
+  let seen = new Set()
+  let queue = chunks.filter(chunk => chunk.isEntry).map(chunk => chunk.fileName)
+  let entries = new Set(queue)
+  while (queue.length > 0) {
+    let fileName = queue.shift()
+    if (seen.has(fileName)) continue
+    seen.add(fileName)
+    let chunk = byName.get(fileName)
+    if (!chunk) continue
+    for (let next of [...chunk.imports, ...chunk.dynamicImports]) {
+      if (!seen.has(next) && byName.has(next) && !isExcluded(next)) queue.push(next)
+    }
+  }
+  return [...seen].filter(fileName => !entries.has(fileName) && byName.has(fileName)).sort()
 }
 
 /**

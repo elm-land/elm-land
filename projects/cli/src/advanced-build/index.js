@@ -16,7 +16,7 @@ import path from 'path'
 import url from 'url'
 import { createRequire } from 'module'
 import { routeToOutputPath } from './config.js'
-import { findEntryChunk, selectPreloadChunks, addModulepreloadHints, injectBody } from './html.js'
+import { preloadChunks, addModulepreloadHints, injectBody } from './html.js'
 import { serveDist } from './server.js'
 import { captureRoutes } from './capture.js'
 import { AdvancedBuildError } from './errors.js'
@@ -24,19 +24,48 @@ import { AdvancedBuildError } from './errors.js'
 export { validateAdvancedConfig, describeConfigProblems } from './config.js'
 export { AdvancedBuildError, describeAdvancedBuildError } from './errors.js'
 
-// The project's own copy first, then one installed next to elm-land.
+/**
+ * The JS chunks of the RollupOutput (or list of them) vite.build returns.
+ *
+ * @param {any} output
+ * @returns {import('./html.js').BundleChunk[]}
+ */
+export const bundleChunks = (output) =>
+  (Array.isArray(output) ? output : [output])
+    .flatMap(item => (item && item.output) || [])
+    .filter(item => item.type === 'chunk')
+    .map(({ fileName, isEntry, imports, dynamicImports }) =>
+      ({ fileName, isEntry: !!isEntry, imports: imports || [], dynamicImports: dynamicImports || [] }))
+
+// True when the error says the package itself is not installed, not that
+// something inside it failed to load
+const isMissingPackage = (error, name) =>
+  !!error &&
+  (error.code === 'MODULE_NOT_FOUND' || error.code === 'ERR_MODULE_NOT_FOUND') &&
+  new RegExp(`['"]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"/]`).test(String(error.message))
+
+const resolveFrom = (base, name) => {
+  try {
+    return createRequire(base).resolve(name)
+  } catch (error) {
+    if (isMissingPackage(error, name)) return null
+    throw error
+  }
+}
+
+// The project's own copy first, then one installed next to elm-land
 const importPeer = async (name, projectDir) => {
   for (let base of [path.join(projectDir, 'package.json'), import.meta.url]) {
-    try {
-      let resolved = createRequire(base).resolve(name)
-      return await import(url.pathToFileURL(resolved).href)
-    } catch (_) { }
+    let resolved = resolveFrom(base, name)
+    if (resolved) {
+      try {
+        return await import(url.pathToFileURL(resolved).href)
+      } catch (error) {
+        throw new AdvancedBuildError(`${name} is installed but failed to load:\n${error && error.message}`, { kind: 'step', step: `loading ${name}` })
+      }
+    }
   }
-  try {
-    return await import(name)
-  } catch (_) {
-    throw new AdvancedBuildError(`could not load ${name}`, { kind: 'missing-peer', name })
-  }
+  throw new AdvancedBuildError(`could not find ${name}`, { kind: 'missing-peer', name })
 }
 
 const pickExport = (module, isIt) =>
@@ -62,14 +91,11 @@ export const loadPeers = async (plan, projectDir) => {
 
 const kb = (text) => (Buffer.byteLength(text) / 1024).toFixed(1) + ' KB'
 
-const modulepreload = async ({ shell, exclude, distDir }) => {
-  let entry = findEntryChunk(shell)
-  if (!entry) {
-    throw new AdvancedBuildError('dist/index.html has no <script type="module" src="/assets/...">', { kind: 'step', step: 'modulepreload' })
-  }
-  let assets = await fs.readdir(path.join(distDir, 'assets')).catch(() => [])
-  let chunks = selectPreloadChunks(assets, entry, exclude)
-  let { html, added } = addModulepreloadHints(shell, chunks.map(chunk => `/assets/${chunk}`))
+// Hrefs are "/" + the bundle's dist-relative file name; elm-land builds with
+// Vite's default base "/"
+const modulepreload = ({ shell, exclude, bundle }) => {
+  let chunks = preloadChunks(bundle, exclude)
+  let { html, added } = addModulepreloadHints(shell, chunks.map(fileName => `/${fileName}`))
   return { html, line: `modulepreload: ${added.length} chunk${added.length === 1 ? '' : 's'} hinted in dist/index.html` }
 }
 
@@ -81,11 +107,13 @@ const prerender = async ({ shell, prerender, peers, distDir, projectDir }) => {
     throw new AdvancedBuildError('dist/index.html has no empty <body> to prerender into', { kind: 'step', step: 'prerender' })
   }
   if (prerender.shell) {
-    await fs.writeFile(path.join(distDir, ...prerender.shell.split('/')), shell)
+    let shellFile = path.join(distDir, ...prerender.shell.split('/'))
+    await fs.mkdir(path.dirname(shellFile), { recursive: true })
+    await fs.writeFile(shellFile, shell)
     lines.push(`kept the SPA shell in dist/${prerender.shell}`)
   }
 
-  let server = await serveDist({ distDir, projectDir, shell, files: prerender.files })
+  let server = await serveDist({ distDir, projectDir, shell, files: prerender.files, routes: prerender.routes })
   let bodies
   try {
     bodies = await captureRoutes({ puppeteer: peers.puppeteer, prerender, port: server.port })
@@ -128,16 +156,16 @@ const prerender = async ({ shell, prerender, peers, distDir, projectDir }) => {
  * shell and the prerendered pages both carry the hints.
  *
  * @param {{ plan: import('./config.js').AdvancedPlan, peers: { puppeteer: any, Beasties: any },
- *           distDir: string, projectDir: string }} options
+ *           bundle: import('./html.js').BundleChunk[], distDir: string, projectDir: string }} options
  * @returns {Promise<string[]>}  one line per thing done
  */
-export const runAdvancedBuild = async ({ plan, peers, distDir, projectDir }) => {
+export const runAdvancedBuild = async ({ plan, peers, bundle, distDir, projectDir }) => {
   let lines = []
   let indexFile = path.join(distDir, 'index.html')
   let shell = await fs.readFile(indexFile, 'utf-8')
 
   if (plan.modulepreload) {
-    let result = await modulepreload({ shell, exclude: plan.modulepreload.exclude, distDir })
+    let result = modulepreload({ shell, exclude: plan.modulepreload.exclude, bundle })
     shell = result.html
     await fs.writeFile(indexFile, shell)
     lines.push(result.line)

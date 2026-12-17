@@ -10,6 +10,7 @@ import {
   describeConfigProblems,
   loadPeers,
   runAdvancedBuild,
+  bundleChunks,
   AdvancedBuildError,
   describeAdvancedBuildError
 } from './advanced-build/index.js'
@@ -507,8 +508,9 @@ const build = async (config) => {
   await TypeScriptPlugin.verifyTypescriptCompiles()
 
   // Build app in dist folder
+  let viteOutput
   try {
-    await _build({
+    viteOutput = await _build({
       configFile: false,
       root: join(process.cwd(), '.elm-land', 'server'),
       publicDir: join(process.cwd(), 'static'),
@@ -535,6 +537,7 @@ const build = async (config) => {
     let notes = await runAdvancedBuild({
       plan: advanced.plan,
       peers: advanced.peers,
+      bundle: bundleChunks(viteOutput),
       distDir: join(process.cwd(), 'dist'),
       projectDir: process.cwd()
     })
