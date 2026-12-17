@@ -22,7 +22,13 @@
   "traversal": {
     "kind": "not-found"
   },
-  "dotted-route": {
+  "dotted-path": {
     "kind": "not-found"
+  },
+  "dotted-route-in-routes": {
+    "kind": "shell"
+  },
+  "dotted-route-in-routes-trailing-slash": {
+    "kind": "shell"
   }
 }

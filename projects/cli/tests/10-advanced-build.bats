@@ -25,6 +25,18 @@ function addCodeSplitInterop {
   echo 'export const onDemand = 2' > src/onDemand.js
 }
 
+# Succeeds when puppeteer is installed and can start a browser here
+function canLaunchBrowser {
+  node -e '
+    import(require.resolve("puppeteer"))
+      .then(async (m) => {
+        let browser = await m.default.launch({ headless: true, args: ["--no-sandbox"] })
+        await browser.close()
+      })
+      .catch(() => process.exit(1))
+  ' 2>/dev/null
+}
+
 @test "'elm-land build' output is unchanged when the advanced block is absent or has nothing to do" {
   copyHelloWorld advanced-absent
   cd tests/tmp/advanced-absent
@@ -63,6 +75,31 @@ function addCodeSplitInterop {
   cd ../../..
 }
 
+@test "'elm-land build' hints only the chunks of the current build after a rebuild" {
+  copyHelloWorld advanced-rebuild
+  cd tests/tmp/advanced-rebuild
+  addCodeSplitInterop
+  setBuildConfig '{ "advanced": { "modulepreload": { "exclude": ["^onDemand-"] } } }'
+
+  run elm-land build
+  expectToPass
+
+  echo 'export const lazy = "second build"' > src/lazy.js
+  run elm-land build
+  expectToPass
+  expectOutputContains "modulepreload: 1 chunk"
+
+  run grep -c 'rel="modulepreload"' dist/index.html
+  [ "$output" = "1" ]
+  run grep -q 'modulepreload[^>]*/assets/index-' dist/index.html
+  expectToFail
+
+  hinted=$(grep -o 'modulepreload" crossorigin href="/assets/[^"]*"' dist/index.html | sed 's/.*href="\///; s/"$//')
+  expectFileContains "dist/$hinted" 'second build'
+
+  cd ../../..
+}
+
 @test "'elm-land build' names the broken key in app.build.advanced" {
   copyHelloWorld advanced-invalid
   cd tests/tmp/advanced-invalid
@@ -93,20 +130,24 @@ function addCodeSplitInterop {
 }
 
 @test "'elm-land build' prerenders routes into dist" {
-  if ! node -e 'require.resolve("puppeteer")' 2>/dev/null; then
-    skip "puppeteer is not installed"
-  fi
   copyHelloWorld advanced-prerender
   cd tests/tmp/advanced-prerender
-  setBuildConfig '{ "advanced": { "prerender": { "routes": ["/", "/about"] } } }'
+  if ! canLaunchBrowser; then
+    cd ../../..
+    skip "puppeteer is not installed or cannot start a browser"
+  fi
+  setBuildConfig '{ "advanced": { "prerender": { "routes": ["/", "/about", "/docs/v1.2"], "shell": "spa/shell.html", "noSandbox": true } } }'
 
   run elm-land build
   expectToPass
 
   expectFileContains dist/index.html '<body>Hello, world!</body>'
-  expectFileExists dist/about/index.html
-  expectFileExists dist/shell.html
-  run grep -c 'Hello, world!' dist/shell.html
+  [ -f dist/about/index.html ]
+  [ -f dist/docs/v1.2/index.html ]
+  [ -f dist/spa/shell.html ]
+  run grep -q 'HTTP ERROR' dist/docs/v1.2/index.html
+  expectToFail
+  run grep -c 'Hello, world!' dist/spa/shell.html
   [ "$output" = "0" ]
 
   cd ../../..

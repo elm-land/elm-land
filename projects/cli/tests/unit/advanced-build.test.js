@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fc from 'fast-check'
 import { trifecta } from './trifecta.js'
-import { routeToOutputPath, validateAdvancedConfig } from '../../src/advanced-build/config.js'
-import { findEntryChunk, selectPreloadChunks, addModulepreloadHints, injectBody } from '../../src/advanced-build/html.js'
+import { routeToOutputPath, validateAdvancedConfig, isInsideProject } from '../../src/advanced-build/config.js'
+import { preloadChunks, addModulepreloadHints, injectBody } from '../../src/advanced-build/html.js'
+import { bundleChunks } from '../../src/advanced-build/index.js'
 import { planRequest } from '../../src/advanced-build/server.js'
 import { hostResolverArgs, shouldContinueRequest } from '../../src/advanced-build/capture.js'
 import { describeAdvancedBuildError } from '../../src/advanced-build/errors.js'
@@ -24,6 +25,9 @@ trifecta({
     'dot-dot': ['/../etc'],
     'empty-segment': ['/a//b'],
     'query': ['/search?q=1'],
+    'dotted': ['/docs/v1.2'],
+    'windows-illegal': ['/a:b'],
+    'percent-encoded': ['/caf%C3%A9'],
     'not-a-string': [42]
   },
   property: {
@@ -74,10 +78,16 @@ trifecta({
     'duplicate-routes': [withBuild({ advanced: { prerender: { routes: ['/a', '/a/'] } } })],
     'bad-hostname': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: 'http://x' } } })],
     'bad-files': [withBuild({ advanced: { prerender: { routes: ['/'], files: { 'config.json': 3 } } } })],
-    'build-not-object': [withBuild(true)]
+    'build-not-object': [withBuild(true)],
+    'uppercase-hostname': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: 'Prerender.Example' } } })],
+    'ip-hostname': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: '10.0.0.1' } } })],
+    'loopback-ip': [withBuild({ advanced: { prerender: { routes: ['/'], hostname: '127.0.0.1' } } })],
+    'files-outside-project': [withBuild({ advanced: { prerender: { routes: ['/'], files: { '/a.json': '../../secret.json', '/b.json': '/etc/passwd' } } } })],
+    'no-sandbox': [withBuild({ advanced: { prerender: { routes: ['/'], noSandbox: true } } })],
+    'no-sandbox-wrong-type': [withBuild({ advanced: { prerender: { routes: ['/'], noSandbox: 'yes' } } })]
   },
   property: {
-    arbitrary: fc.tuple(fc.constantFrom('routes', 'waitFor', 'criticalCss', 'remove', 'hostname', 'files', 'shell'), fc.oneof(fc.integer(), fc.constant([1])))
+    arbitrary: fc.tuple(fc.constantFrom('routes', 'waitFor', 'criticalCss', 'remove', 'hostname', 'files', 'shell', 'noSandbox'), fc.oneof(fc.integer(), fc.constant([1])))
       .map(([key, value]) => [withBuild({ advanced: { prerender: { routes: ['/'], [key]: value } } }), key]),
     holds: ([, key], result) => {
       return result.ok === false &&
@@ -91,6 +101,14 @@ trifecta({
       if (!result.ok || !result.plan || !result.plan.prerender) return result
       return { ...result, plan: { ...result.plan, prerender: { ...result.plan.prerender, shell: null, hostname: undefined } } }
     },
+    'keeps-hostname-case': (config) => {
+      let result = validateAdvancedConfig(config)
+      let hostname = config && config.app && config.app.build && config.app.build.advanced &&
+        config.app.build.advanced.prerender && config.app.build.advanced.prerender.hostname
+      return result.ok && result.plan.prerender && typeof hostname === 'string'
+        ? { ...result, plan: { ...result.plan, prerender: { ...result.plan.prerender, hostname } } }
+        : result
+    },
     'ignores-unknown-keys': (config) => {
       let result = validateAdvancedConfig(config)
       if (result.ok) return result
@@ -100,51 +118,77 @@ trifecta({
   }
 })
 
-// ---- Promote: findEntryChunk ------------------------------------------------
+// ---- Promote: preloadChunks -----------------------------------------------------
+
+const chunk = (fileName, imports = [], dynamicImports = [], isEntry = false) => ({ fileName, isEntry, imports, dynamicImports })
 
 trifecta({
-  name: 'findEntryChunk',
-  subject: findEntryChunk,
+  name: 'preloadChunks',
+  subject: preloadChunks,
   cases: {
-    'vite-output': ['<head><script type="module" crossorigin src="/assets/index-AB12.js"></script></head>'],
-    'classic-script-first': ['<script src="/assets/legacy.js"></script><script type="module" src="/assets/index-X.js"></script>'],
-    'external-module': ['<script type="module" src="https://cdn.example/x.js"></script>'],
-    'none': ['<head></head><body></body>']
+    'typical': [[
+      chunk('assets/index-a.js', ['assets/shared-s.js'], ['assets/lazy-b.js', 'assets/admin-c.js'], true),
+      chunk('assets/shared-s.js'),
+      chunk('assets/lazy-b.js', ['assets/shared-s.js'], ['assets/deep-d.js']),
+      chunk('assets/deep-d.js'),
+      chunk('assets/admin-c.js', ['assets/admin-only-e.js']),
+      chunk('assets/admin-only-e.js')
+    ], ['^admin-']],
+    'no-imports': [[chunk('assets/index-a.js', [], [], true)], []],
+    'unreachable-chunk': [[chunk('assets/index-a.js', [], [], true), chunk('assets/orphan-z.js')], []],
+    'cycle': [[
+      chunk('assets/index-a.js', [], ['assets/x.js'], true),
+      chunk('assets/x.js', ['assets/y.js']),
+      chunk('assets/y.js', ['assets/x.js'])
+    ], []],
+    'unknown-import': [[chunk('assets/index-a.js', ['assets/missing.js'], [], true)], []],
+    'no-entry': [[chunk('assets/x.js')], []]
   },
   property: {
-    arbitrary: segment.map(name => [`<script type="module" crossorigin src="/assets/${name}-h4sh.js"></script>`, name + '-h4sh.js']),
-    holds: ([, file], output) => output === file
+    arbitrary: fc.uniqueArray(segment, { minLength: 1, maxLength: 8 }).map(names => {
+      let files = names.map(n => 'assets/' + n + '.js')
+      let chunks = files.map((f, i) => chunk(f, [], files.slice(i + 1, i + 2), i === 0))
+      return [chunks, []]
+    }),
+    holds: ([chunks], output) =>
+      output.length === chunks.length - 1 && !output.includes(chunks[0].fileName)
   },
   mutants: {
-    'any-script': (html) => { let m = /src="\/assets\/([^"]+)"/.exec(html); return m ? m[1] : null },
-    'never-finds': () => null
-  }
+    'every-chunk': (chunks, exclude) =>
+      chunks.filter(c => !c.isEntry && !exclude.some(p => new RegExp(p).test(c.fileName.split('/').pop()))).map(c => c.fileName).sort(),
+    'static-only': (chunks, exclude) => preloadChunks(chunks.map(c => ({ ...c, dynamicImports: [] })), exclude),
+    'not-transitive': (chunks, exclude) => {
+      let entries = chunks.filter(c => c.isEntry)
+      let names = new Set(chunks.map(c => c.fileName))
+      return [...new Set(entries.flatMap(e => [...e.imports, ...e.dynamicImports]))]
+        .filter(f => names.has(f) && !exclude.some(p => new RegExp(p).test(f.split('/').pop()))).sort()
+    },
+    'keeps-entry': (chunks, exclude) => preloadChunks(chunks, exclude).concat(chunks.filter(c => c.isEntry).map(c => c.fileName)).sort(),
+    'ignores-exclude': (chunks) => preloadChunks(chunks, [])
+  },
+  sentinels: ['keeps-entry', 'not-transitive']
 })
 
-// ---- Promote: selectPreloadChunks --------------------------------------------
+test('bundleChunks keeps only the JS chunks of a Vite build output', () => {
+  let output = { output: [
+    { type: 'chunk', fileName: 'assets/index-a.js', isEntry: true, imports: [], dynamicImports: ['assets/b.js'] },
+    { type: 'asset', fileName: 'assets/style.css' },
+    { type: 'chunk', fileName: 'assets/b.js', isEntry: false }
+  ] }
+  assert.deepEqual(bundleChunks([output]), bundleChunks(output))
+  assert.deepEqual(bundleChunks(output), [
+    { fileName: 'assets/index-a.js', isEntry: true, imports: [], dynamicImports: ['assets/b.js'] },
+    { fileName: 'assets/b.js', isEntry: false, imports: [], dynamicImports: [] }
+  ])
+})
 
-trifecta({
-  name: 'selectPreloadChunks',
-  subject: selectPreloadChunks,
-  cases: {
-    'typical': [['index-a.js', 'lazy-b.js', 'admin-c.js', 'style-d.css'], 'index-a.js', ['^admin-']],
-    'no-exclude': [['index-a.js', 'b.js', 'a.js'], 'index-a.js', []],
-    'no-entry': [['x.js'], null, []],
-    'two-patterns': [['a-1.js', 'b-1.js', 'c-1.js'], null, ['^a-', '^c-']]
-  },
-  property: {
-    arbitrary: fc.uniqueArray(segment, { maxLength: 8 }).map(names => names.map(n => n + '.js')).map(files => [files, files[0] || null, []]),
-    holds: ([files, entry], output) =>
-      output.every(file => files.includes(file) && file !== entry) &&
-      output.length === Math.max(0, files.length - 1)
-  },
-  mutants: {
-    'keeps-entry': (files, _entry, exclude) => selectPreloadChunks(files, null, exclude),
-    'ignores-exclude': (files, entry) => selectPreloadChunks(files, entry, []),
-    'keeps-css': (files, entry, exclude) =>
-      files.filter(f => f !== entry && !exclude.some(p => new RegExp(p).test(f))).sort()
-  },
-  sentinels: ['keeps-entry']
+test('isInsideProject refuses paths that leave the project', () => {
+  assert.equal(isInsideProject('config/prod.json'), true)
+  assert.equal(isInsideProject('./a/../b.json'), true)
+  assert.equal(isInsideProject('../x.json'), false)
+  assert.equal(isInsideProject('a/../../x.json'), false)
+  assert.equal(isInsideProject('/etc/passwd'), false)
+  assert.equal(isInsideProject('C:\\x.json'), false)
 })
 
 // ---- Promote: addModulepreloadHints / injectBody ------------------------------
@@ -191,7 +235,7 @@ test('injectBody fills the empty body and keeps its attributes', () => {
 // ---- Promote: planRequest -----------------------------------------------------
 
 const distFiles = ['index.html', 'assets/index-a.js', 'style.css']
-const options = { files: { '/config/app.json': 'config/prod.json' }, isDistFile: (f) => distFiles.includes(f) }
+const options = { files: { '/config/app.json': 'config/prod.json' }, routes: ['/docs/v1.2'], isDistFile: (f) => distFiles.includes(f) }
 
 trifecta({
   name: 'planRequest',
@@ -204,7 +248,9 @@ trifecta({
     'root': ['/'],
     'missing-asset': ['/assets/gone.js'],
     'traversal': ['/../package.json'],
-    'dotted-route': ['/v1.2']
+    'dotted-path': ['/v1.2'],
+    'dotted-route-in-routes': ['/docs/v1.2'],
+    'dotted-route-in-routes-trailing-slash': ['/docs/v1.2/']
   },
   property: {
     arbitrary: fc.tuple(fc.array(segment, { minLength: 1, maxLength: 3 }), fc.boolean())
@@ -214,6 +260,7 @@ trifecta({
   mutants: {
     'shell-for-everything': () => ({ kind: 'shell' }),
     'no-extras': (pathname) => planRequest(pathname, { ...options, files: {} }),
+    'ignores-routes': (pathname) => planRequest(pathname, { ...options, routes: [] }),
     'allows-traversal': (pathname) =>
       pathname.includes('..') ? { kind: 'dist', file: pathname.slice(1) } : planRequest(pathname, options)
   },

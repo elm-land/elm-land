@@ -15,6 +15,13 @@
   "query": {
     "threw": "should have no query, fragment or backslash, got \"/search?q=1\""
   },
+  "dotted": "docs/v1.2/index.html",
+  "windows-illegal": {
+    "threw": "should have none of the characters : * \" < > | %, got \"/a:b\""
+  },
+  "percent-encoded": {
+    "threw": "should have none of the characters : * \" < > | %, got \"/caf%C3%A9\""
+  },
   "not-a-string": {
     "threw": "should start with \"/\", got 42"
   }

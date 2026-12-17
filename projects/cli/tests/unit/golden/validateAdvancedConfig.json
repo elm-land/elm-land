@@ -53,7 +53,8 @@
         "remove": [],
         "hostname": "localhost",
         "files": {},
-        "criticalCss": false
+        "criticalCss": false,
+        "noSandbox": false
       }
     }
   },
@@ -75,7 +76,8 @@
         "files": {
           "/config.json": "config/prod.json"
         },
-        "criticalCss": true
+        "criticalCss": true,
+        "noSandbox": false
       }
     }
   },
@@ -92,7 +94,8 @@
         "remove": [],
         "hostname": "localhost",
         "files": {},
-        "criticalCss": false
+        "criticalCss": false,
+        "noSandbox": false
       }
     }
   },
@@ -181,6 +184,91 @@
       {
         "key": "app.build",
         "message": "should be an object, got true"
+      }
+    ]
+  },
+  "uppercase-hostname": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/"
+        ],
+        "shell": "shell.html",
+        "waitFor": null,
+        "remove": [],
+        "hostname": "prerender.example",
+        "files": {},
+        "criticalCss": false,
+        "noSandbox": false
+      }
+    }
+  },
+  "ip-hostname": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.hostname",
+        "message": "should be a name, or \"127.0.0.1\": Chrome can only map names to the local server, got \"10.0.0.1\""
+      }
+    ]
+  },
+  "loopback-ip": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/"
+        ],
+        "shell": "shell.html",
+        "waitFor": null,
+        "remove": [],
+        "hostname": "127.0.0.1",
+        "files": {},
+        "criticalCss": false,
+        "noSandbox": false
+      }
+    }
+  },
+  "files-outside-project": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.files[\"/a.json\"]",
+        "message": "should be a file inside the project, got \"../../secret.json\""
+      },
+      {
+        "key": "app.build.advanced.prerender.files[\"/b.json\"]",
+        "message": "should be a file inside the project, got \"/etc/passwd\""
+      }
+    ]
+  },
+  "no-sandbox": {
+    "ok": true,
+    "plan": {
+      "modulepreload": null,
+      "prerender": {
+        "routes": [
+          "/"
+        ],
+        "shell": "shell.html",
+        "waitFor": null,
+        "remove": [],
+        "hostname": "localhost",
+        "files": {},
+        "criticalCss": false,
+        "noSandbox": true
+      }
+    }
+  },
+  "no-sandbox-wrong-type": {
+    "ok": false,
+    "problems": [
+      {
+        "key": "app.build.advanced.prerender.noSandbox",
+        "message": "should be true or false, got \"yes\""
       }
     ]
   }
