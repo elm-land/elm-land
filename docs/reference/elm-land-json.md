@@ -635,14 +635,14 @@ This step needs [puppeteer](https://pptr.dev). Install it in your project:
 npm install --save-dev puppeteer
 ```
 
-- `routes`: the paths to capture. Route `R` is written to `dist/R/index.html`, and `"/"` is written to `dist/index.html`. A route has no query or fragment and none of the characters `: * " < > | %`. Each route must answer HTTP 200, or the build fails.
+- `routes`: the paths to capture. Route `R` is written to `dist/R/index.html`, and `"/"` is written to `dist/index.html`. A route has no query or fragment, none of the characters `: * " < > | %`, and does not end in `.html` (use `"/"`, not `"/index.html"`).
 - `shell`: where the untouched SPA shell (the empty `<body>`) is kept, so your server can answer every other route with it. See [Deploying](/guide/deploying#prerendered-pages). Use `null` to skip it.
-- `waitFor`: a CSS selector to wait for after the network is quiet, for content your app shows after an HTTP request or a timer.
+- `waitFor`: a CSS selector to wait for after the network is quiet, for content your app shows after an HTTP request or a timer. It also guards against a wrong route: the local server answers every listed route with your app, so a route your app does not know is saved as your "page not found" view without an error. Pick a selector only the real page has, and the build fails when it never appears.
 - `remove`: CSS selectors for nodes to leave out of the saved HTML, for example content you add later, one frame at a time.
 - `hostname`: the hostname the page is opened at. A name other than `localhost` still reaches the local build server, so an app that does something special on `localhost` takes its production path. Use a name: an IP address other than `127.0.0.1` is refused, because Chrome would send it to the real network.
 - `files`: extra URLs the local server answers from files in your project, for example `{ "/config/app-config.json": "config/production.json" }`. Paths are relative to `elm-land.json` and must stay inside the project.
 - `criticalCss`: inlines the CSS rules the saved HTML uses with [Beasties](https://github.com/danielroe/beasties). The full stylesheets still load, without blocking the first paint. Needs `npm install --save-dev beasties`. The stylesheet links get an `onload="this.rel='stylesheet'"` attribute, so a Content Security Policy must allow inline event handlers (`script-src-attr 'unsafe-inline'`, or `'unsafe-hashes'` with the handler's hash).
-- `noSandbox`: starts Chrome with `--no-sandbox`. Chrome's sandbox often cannot start in Docker containers, as root, or on some CI runners, and Chrome then fails to launch. Turn this on only there; the page loaded is your own build.
+- `noSandbox`: starts Chrome with `--no-sandbox`. Chrome's sandbox often cannot start in Docker containers, as root, on Ubuntu 23.10 and later (AppArmor blocks it, GitHub's `ubuntu-latest` runners included), and Chrome then fails to launch with "No usable sandbox". Turn this on only there; the page loaded is your own build.
 
 During the capture, image, media and font requests are skipped, and so are requests to other origins. If the page throws an error, the build fails and names the route.
 
